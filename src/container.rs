@@ -207,6 +207,11 @@ impl<D: DockerExecutor, G: ForgeProvider> DeploymentOrchestrator<D, G> {
                 tracing::debug!(service = %service.name, "Skipping: not in SERVICE_FILTER");
                 continue;
             }
+            if self.is_self(&service.name) {
+                // `up -d` on ourselves kills this process before the replacement starts.
+                tracing::info!(service = %service.name, "Skipping self in sync");
+                continue;
+            }
             let image_ref = match ImageReference::parse(&service.image) {
                 Ok(r) => r,
                 Err(e) => {
@@ -413,6 +418,14 @@ impl<D: DockerExecutor, G: ForgeProvider> DeploymentOrchestrator<D, G> {
         strip_repo_prefix_inner(self.config.repo_path_prefix.as_deref(), github_path)
     }
 
+    /// Returns true if `name` is the compose service shepherd itself runs as.
+    fn is_self(&self, name: &str) -> bool {
+        self.config
+            .shepherd_service_name
+            .as_deref()
+            .is_some_and(|n| n.eq_ignore_ascii_case(name))
+    }
+
     /// Returns true if the service is allowed to be deployed on this instance.
     /// When no filter is configured, all services are allowed.
     fn is_service_allowed(&self, name: &str) -> bool {
@@ -546,6 +559,16 @@ impl<D: DockerExecutor, G: ForgeProvider> DeploymentOrchestrator<D, G> {
 
         self.docker_client.pull_image(&service.image).await?;
         match mode {
+            DeployMode::ForceRecreate if self.is_self(&service.name) => {
+                self.docker_client
+                    .spawn_self_updater(
+                        &service.path,
+                        &service.name,
+                        &self.config.root_dir,
+                        &service.image,
+                    )
+                    .await?;
+            }
             DeployMode::ForceRecreate => {
                 self.docker_client
                     .restart_compose_service(&service.path, &service.name)
@@ -965,6 +988,44 @@ mod tests {
             matches!(recorded_calls.first(), Some(DockerCall::CleanupUpdater)),
             "CleanupUpdater must be the first docker call in the initial_sync"
         );
+    }
+
+    #[tokio::test]
+    async fn initial_sync_never_composes_up_itself() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        std::fs::write(
+            tmp.path().join("docker-compose.yaml"),
+            "services:\n  app:\n    image: myapp:1.0\n  shepherd:\n    image: shepherd:2.0\n",
+        )
+        .unwrap();
+        let executor = CapturingDockerExecutor::new();
+        let calls = executor.calls.clone();
+        let config = Arc::new(crate::config::Config {
+            root_dir: tmp.path().to_string_lossy().into_owned(),
+            shepherd_service_name: Some("shepherd".to_string()),
+            ..crate::config::Config::for_test(None)
+        });
+        let orch = DeploymentOrchestrator::with_executor(
+            config,
+            Arc::new(FakeGitHubClient::default()),
+            features::new_flags(),
+            executor,
+        )
+        .await
+        .unwrap();
+
+        orch.initial_sync().await.unwrap();
+
+        let upped: Vec<String> = calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|c| match c {
+                DockerCall::ComposeUp { service, .. } => Some(service.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(upped, vec!["app"]);
     }
 
     #[tokio::test]
