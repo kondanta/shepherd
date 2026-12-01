@@ -40,7 +40,7 @@ hex = "0.4"
 subtle = "2"
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 # metrics facade is always present; without a recorder installed all calls are no-ops.
-metrics = "0.24"
+metrics = "0.25"
 
 # opentelemetry_sdk is unconditional because SdkTracerProvider appears in the
 # return type of init_tracing (which main.rs calls unconditionally for flush).
