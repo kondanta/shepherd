@@ -2103,7 +2103,7 @@ dependencies = [
 
 [[package]]
 name = "shepherd"
-version = "2026.9.1"
+version = "2026.12.1"
 dependencies = [
  "arc-swap",
  "axum",
