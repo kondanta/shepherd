@@ -5,7 +5,7 @@
 #
 # For local development use `Dockerfile` instead — it compiles from source.
 
-FROM docker:cli@sha256:4e60c31615e83523afbb59773b25d055c0da9edcd5f80a4c6a6eebad49de1a25
+FROM docker:cli@sha256:f65e9c50deb9606383e317aabf6ea5336a5e81721ff038de7ec988b998a6336c
 
 # TARGETARCH is set by buildx: "amd64", "arm64", or "arm".
 # TARGETVARIANT distinguishes arm sub-architectures: "v7", "v6", etc.
