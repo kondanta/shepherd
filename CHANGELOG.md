@@ -1,5 +1,105 @@
 # Changelog
 
+## [2026.12.1] - 2026-12-09
+
+### Bug Fixes
+
+- **deps:** update rust crate axum-prometheus to 0.11.0 (#220)([`8e4ba2c`](https://github.com/kondanta/shepherd/commit/8e4ba2c576aed871ad432556c3e21f48b2fa2ce3))
+
+- **deps:** update rust crate walkdir to v3 (#219)([`2814c1c`](https://github.com/kondanta/shepherd/commit/2814c1c1395c8d68e49f0616de60444e9fbd3f98))
+
+- **deps:** update rust crate metrics to 0.25 (#211)([`b46145a`](https://github.com/kondanta/shepherd/commit/b46145a87db17f7f1d2278640da11b0bf0e4088e))
+
+- **deps:** update rust crate axum-server to 0.9.0 (#197)([`6b537ba`](https://github.com/kondanta/shepherd/commit/6b537bab2ed5c33a7224b8e74cb222ad54552c09))
+
+
+### Miscellaneous Chores
+
+- **deps:** update rust crate walkdir to v3.1.0 (#222)([`b027ecc`](https://github.com/kondanta/shepherd/commit/b027eccf1407cfddaa50b2c5173a30a16eff3e2d))
+
+- **deps:** update docker:cli docker digest to f65e9c5 (#218)([`34ab26e`](https://github.com/kondanta/shepherd/commit/34ab26e9d215698407afa848006d607c3a3f6ad3))
+
+- **deps:** lock file maintenance (#217)([`6715bea`](https://github.com/kondanta/shepherd/commit/6715bea777465730b78f6c9eae0134364e160f55))
+
+- **deps:** update rust crate serde_json to v1.0.157 (#216)([`da64a70`](https://github.com/kondanta/shepherd/commit/da64a70b48bbe61a789750a0c4a4f397aed779f4))
+
+- **deps:** update rust crate which to v8.0.7 (#215)([`6698ddf`](https://github.com/kondanta/shepherd/commit/6698ddf0f3a56ef0c63c931652bab80278273e8d))
+
+- **deps:** update rust crate metrics to v0.25.1 (#214)([`3f4f31c`](https://github.com/kondanta/shepherd/commit/3f4f31cd71d8a532edac39710bdd75fa63ea4866))
+
+- **deps:** update lukemathwalker/cargo-chef:latest-rust-alpine docker digest to 3151329 (#213)([`30ef610`](https://github.com/kondanta/shepherd/commit/30ef610524f7cc33c6af7237b91c96e1bc20c2bd))
+
+- **deps:** update docker:cli docker digest to 4e60c31 (#206)([`4342d15`](https://github.com/kondanta/shepherd/commit/4342d1592dd3185d2632c4c982f05f66f6746178))
+
+- **deps:** update rust crate sha2 to v0.11.3 (#210)([`63bf2cf`](https://github.com/kondanta/shepherd/commit/63bf2cfb3eb8e5f3f226dcaa80bcbcbb35938b03))
+
+- **deps:** update rust crate walkdir to v2.5.1 (#209)([`5335477`](https://github.com/kondanta/shepherd/commit/5335477f290b3fe0658ab4030ea1047579232942))
+
+- **deps:** update docker/dockerfile:1 docker digest to 572cebb (#208)([`7b14adf`](https://github.com/kondanta/shepherd/commit/7b14adfc899df1a72c7b7a71d824bf26b82b2f38))
+
+- **deps:** update rust crate clap to v4.6.10 (#207)([`eb99193`](https://github.com/kondanta/shepherd/commit/eb9919366ea114f2b60fdf677efe74a4e62e5770))
+
+- **deps:** lock file maintenance (#205)([`5f231d1`](https://github.com/kondanta/shepherd/commit/5f231d1b6200dcffefc60b6d81bc2f0fa7507fb5))
+
+- **deps:** update lukemathwalker/cargo-chef:latest-rust-alpine docker digest to 3dc65f9 (#204)([`3e4e60f`](https://github.com/kondanta/shepherd/commit/3e4e60fe2671e37de4571e6cfaa238fbc835479e))
+
+- **deps:** update docker:cli docker digest to 5a7af0d (#203)([`4ef5f04`](https://github.com/kondanta/shepherd/commit/4ef5f04809fac0a867e5391621189287f29e6067))
+
+- **deps:** update rust crate axum-server to v0.9.2 (#201)([`dec1919`](https://github.com/kondanta/shepherd/commit/dec191909bcc58b460b1047b92db22cce5ca3e99))
+
+- **config:** migrate Renovate config (#202)([`a9c13e4`](https://github.com/kondanta/shepherd/commit/a9c13e4430ef07bc60eb87c817479ff71f757911))
+
+- **deps:** update rust crate arc-swap to v1.9.5 (#200)([`ca7335b`](https://github.com/kondanta/shepherd/commit/ca7335bc5334b776a0de8cecbd4b31abb9effb48))
+
+- **deps:** lock file maintenance (#199)([`c98ae16`](https://github.com/kondanta/shepherd/commit/c98ae160a181933bfa6e65a19674b7a5919de716))
+
+- **deps:** update docker:cli docker digest to 2357639 (#196)([`0f91e67`](https://github.com/kondanta/shepherd/commit/0f91e6785d7cdf77a25fa3acfc4ea43b1f4f5426))
+
+- **deps:** update rust crate arc-swap to v1.9.4 (#198)([`91e8059`](https://github.com/kondanta/shepherd/commit/91e80595fa4ea16827925891b30372ff06281751))
+
+- **deps:** update lukemathwalker/cargo-chef:latest-rust-alpine docker digest to 000cac9 (#195)([`a7594de`](https://github.com/kondanta/shepherd/commit/a7594dec48791f4ac591048903d008c0c41590a4))
+
+- **deps:** update docker:cli docker digest to 4d742ab (#194)([`443a5a7`](https://github.com/kondanta/shepherd/commit/443a5a7d85b14a7f07a9e674844424fd34caf066))
+
+- **deps:** lock file maintenance (#192)([`73613b5`](https://github.com/kondanta/shepherd/commit/73613b5d92c1b3d890fea254dd111eb4be47d14b))
+
+- update deps (#191)([`fa37237`](https://github.com/kondanta/shepherd/commit/fa37237ebeb62222f18748c8a8ac6d27ecc48496))
+
+- pin version for zizmor (#189)([`a1b2f4b`](https://github.com/kondanta/shepherd/commit/a1b2f4b0e2e9de5ef1878f384b4db872992f3286))
+
+- retire self-hosted runners([`c3c0874`](https://github.com/kondanta/shepherd/commit/c3c0874caa0e0003c4358d55185a9a18ebdf0451))
+
+- **deps:** update lukemathwalker/cargo-chef:latest-rust-alpine docker digest to 2c27e67 (#188)([`4e53516`](https://github.com/kondanta/shepherd/commit/4e53516d46f09cf75e9e49da499483f5958126cd))
+
+- **deps:** update docker:cli docker digest to 5e6baf6 (#187)([`e99f3f6`](https://github.com/kondanta/shepherd/commit/e99f3f61052bc3add14c351532c407cc043896c9))
+
+- **deps:** lock file maintenance([`02fd349`](https://github.com/kondanta/shepherd/commit/02fd349cda8aa35686bd5ff537e68bd84ef3967e))
+
+- **deps:** update rust crate tokio to v1.54.1 (#181)([`b621e8e`](https://github.com/kondanta/shepherd/commit/b621e8ef341f54650fa75aff5daacb197f18e0ab))
+
+- update dependencies([`a559f6a`](https://github.com/kondanta/shepherd/commit/a559f6a3560f102a2a3f5de65cd5428286d558f5))
+
+- **deps:** update rust crate arc-swap to v1.9.3 (#185)([`c2824a8`](https://github.com/kondanta/shepherd/commit/c2824a84676d0851a384a6d8785311f9a9c059c4))
+
+- **deps:** update docker:cli docker digest to 6fae221 (#184)([`108fd8c`](https://github.com/kondanta/shepherd/commit/108fd8c38722ac065871c2df5504b0861a369045))
+
+- **deps:** update lukemathwalker/cargo-chef:latest-rust-alpine docker digest to c48fa69 (#183)([`72c823e`](https://github.com/kondanta/shepherd/commit/72c823e7e2691defc692e498f1a5e9decf37602d))
+
+- **deps:** update docker:cli docker digest to 1a4c7cb (#177)([`fae1aa6`](https://github.com/kondanta/shepherd/commit/fae1aa6eb94d13390bd47ac5cb0bd5335bc573da))
+
+- **deps:** lock file maintenance (#176)([`079b465`](https://github.com/kondanta/shepherd/commit/079b4658fd4134972f7061dcc0fbb670cc262068))
+
+- update deps (#182)([`2d787f0`](https://github.com/kondanta/shepherd/commit/2d787f0cd1f5e3e293df5518e094284f5b13c237))
+
+- **deps:** update rust crate tokio to v1.53.2 (#175)([`6e97ebd`](https://github.com/kondanta/shepherd/commit/6e97ebd2ca46bfad819a7d215837ed712a86c596))
+
+- **deps:** update lukemathwalker/cargo-chef:latest-rust-alpine docker digest to 62e724c (#174)([`f4be607`](https://github.com/kondanta/shepherd/commit/f4be6074b3233aa4cdf46595346ef2eb5fe3c624))
+
+- **deps:** update docker:cli docker digest to b180511 (#172)([`272a3b1`](https://github.com/kondanta/shepherd/commit/272a3b1b84df909b9069f17b75704e9debf43421))
+
+- **deps:** update docker/dockerfile:1 docker digest to 4edf897 (#170)([`590ae9b`](https://github.com/kondanta/shepherd/commit/590ae9bbdfc20d5e75a7d2bc35c6a0780480a216))
+
+
 ## [2026.9.1] - 2026-09-27
 
 ### Bug Fixes
