@@ -15,7 +15,7 @@ RUN cargo chef cook --release --features metrics --recipe-path recipe.json
 COPY . .
 RUN cargo build --release --features metrics
 
-FROM docker:cli@sha256:4cf22539cacb26333bd510cad57bc7fa0ba28831518ffdaab6e7617c7d0d96e7
+FROM docker:cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439
 
 COPY --from=builder /app/target/release/shepherd /usr/local/bin/shepherd
 
