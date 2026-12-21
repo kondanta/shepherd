@@ -35,8 +35,10 @@ pub struct Config {
     /// to opt out. Covers the gap between a shepherd restart and the next push.
     /// The service named by `shepherd_service_name` is skipped: shepherd cannot
     /// safely recreate itself from inside its own container. A self-update whose
-    /// updater failed after the file was written is not retried; apply it from
-    /// the host with `docker compose up -d <service>`.
+    /// updater failed after the file was written is retried once per image: at
+    /// startup the running image is compared with the compose file and, on a
+    /// mismatch, the updater is started. A second failure is reported as a
+    /// failed deployment instead of retried.
     pub initial_sync: bool,
 
     /// The compose service name shepherd runs as. When set, shepherd sorts

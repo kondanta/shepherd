@@ -39,6 +39,14 @@ pub trait DockerExecutor: Clone + Send + Sync + 'static {
     ) -> impl Future<Output = Result<()>> + Send;
 
     fn cleanup_updater_container(&self) -> impl Future<Output = Result<()>> + Send;
+
+    /// Image the running container for this compose service was created with,
+    /// or `None` if no such container exists.
+    fn running_image(
+        &self,
+        compose_file: &Path,
+        service_name: &str,
+    ) -> impl Future<Output = Result<Option<String>>> + Send;
 }
 
 #[derive(Clone)]
@@ -226,6 +234,47 @@ impl DockerClient {
         Ok(())
     }
 
+    async fn query_running_image(
+        &self,
+        compose_file: &Path,
+        service_name: &str,
+    ) -> Result<Option<String>> {
+        // Match on the compose file too, so a same-named service in another
+        // project is not mistaken for this one.
+        let child = TokioCommand::new(&self.docker_bin)
+            .args(["ps", "--format", "{{.Image}}"])
+            .arg("--filter")
+            .arg(format!("label=com.docker.compose.service={service_name}"))
+            .arg("--filter")
+            .arg(format!(
+                "label=com.docker.compose.project.config_files={}",
+                compose_file.display()
+            ))
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .wrap_err("Failed to spawn docker ps")?;
+
+        let output = timeout(DOCKER_COMMAND_TIMEOUT, child.wait_with_output())
+            .await
+            .map_err(|_| eyre!("docker ps timed out"))?
+            .wrap_err("Failed to execute docker ps")?;
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(eyre!("docker ps failed: {stderr}"));
+        }
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        Ok(stdout
+            .lines()
+            .next()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned))
+    }
+
     async fn remove_updater_container(&self) -> Result<()> {
         let child = TokioCommand::new(&self.docker_bin)
             .args(["rm", "-f", "shepherd-updater"])
@@ -296,6 +345,14 @@ impl DockerExecutor for DockerClient {
     async fn cleanup_updater_container(&self) -> Result<()> {
         self.remove_updater_container().await
     }
+
+    async fn running_image(
+        &self,
+        compose_file: &Path,
+        service_name: &str,
+    ) -> Result<Option<String>> {
+        self.query_running_image(compose_file, service_name).await
+    }
 }
 
 #[cfg(test)]
@@ -316,6 +373,8 @@ use std::sync::{Arc, Mutex};
 #[derive(Clone, Default)]
 pub struct CapturingDockerExecutor {
     pub calls: Arc<Mutex<Vec<DockerCall>>>,
+    /// What `running_image` reports; `None` means no running container.
+    pub running: Arc<Mutex<Option<String>>>,
 }
 
 #[cfg(test)]
@@ -381,6 +440,14 @@ impl DockerExecutor for CapturingDockerExecutor {
     async fn cleanup_updater_container(&self) -> Result<()> {
         self.calls.lock().unwrap().push(DockerCall::CleanupUpdater);
         Ok(())
+    }
+
+    async fn running_image(
+        &self,
+        _compose_file: &Path,
+        _service_name: &str,
+    ) -> Result<Option<String>> {
+        Ok(self.running.lock().unwrap().clone())
     }
 }
 
