@@ -193,8 +193,22 @@ impl<D: DockerExecutor, G: ForgeProvider> DeploymentOrchestrator<D, G> {
     /// The deploy semaphore is acquired and released per service so that
     /// incoming webhook or manual deploys are not blocked for the full duration
     /// of the sync.
-    #[tracing::instrument(skip(self))]
+    ///
+    /// This is the startup sync: it also recovers a stale self-update (see
+    /// `reconcile_self`). `POST /sync` uses [`Self::manual_sync`], which does not.
     pub async fn initial_sync(&self) -> Result<()> {
+        self.sync(true).await
+    }
+
+    /// Same as [`Self::initial_sync`] but never touches Shepherd itself. A
+    /// manual sync can run while an updater is still replacing us, so it must
+    /// not start another one or judge the attempt a failure.
+    pub async fn manual_sync(&self) -> Result<()> {
+        self.sync(false).await
+    }
+
+    #[tracing::instrument(skip(self))]
+    async fn sync(&self, recover_self: bool) -> Result<()> {
         tracing::info!("Starting initial sync");
 
         if !self.flags.load().dry_run
@@ -210,12 +224,6 @@ impl<D: DockerExecutor, G: ForgeProvider> DeploymentOrchestrator<D, G> {
                 tracing::debug!(service = %service.name, "Skipping: not in SERVICE_FILTER");
                 continue;
             }
-            if self.is_self(&service.name) {
-                // `up -d` on ourselves kills this process before the replacement starts.
-                tracing::info!(service = %service.name, "Skipping self in sync");
-                self.reconcile_self(&service).await;
-                continue;
-            }
             let image_ref = match ImageReference::parse(&service.image) {
                 Ok(r) => r,
                 Err(e) => {
@@ -229,6 +237,14 @@ impl<D: DockerExecutor, G: ForgeProvider> DeploymentOrchestrator<D, G> {
                 self.config.allow_latest_images,
             ) {
                 tracing::warn!("{e}");
+                continue;
+            }
+            if self.is_self(&service.name) {
+                // `up -d` on ourselves kills this process before the replacement starts.
+                tracing::info!(service = %service.name, "Skipping self in sync");
+                if recover_self {
+                    self.reconcile_self(&service).await;
+                }
                 continue;
             }
             let _permit = tokio::time::timeout(
@@ -460,7 +476,15 @@ impl<D: DockerExecutor, G: ForgeProvider> DeploymentOrchestrator<D, G> {
             .await
             .is_ok_and(|m| m.trim() == service.image);
         let flags = self.flags.load();
-        if !already_tried && !flags.dry_run && !flags.deployments_paused {
+        if !already_tried && (flags.dry_run || flags.deployments_paused) {
+            // Nothing was attempted, so there is nothing to report as failed.
+            tracing::info!(
+                service = %service.name,
+                "Running image differs from the compose file; not updating while paused or in dry-run"
+            );
+            return;
+        }
+        if !already_tried {
             tracing::warn!(
                 service = %service.name,
                 running = %running,
@@ -1531,6 +1555,52 @@ mod tests {
         orch.initial_sync().await.unwrap();
         assert_eq!(updater_launches(&calls), 0);
         assert!(orch.list_deployments().is_empty());
+    }
+
+    #[tokio::test]
+    async fn manual_sync_never_recovers_self() {
+        let (tmp, calls, orch) = self_sync_fixture(Some("shepherd:1.0")).await;
+
+        orch.manual_sync().await.unwrap();
+
+        assert_eq!(updater_launches(&calls), 0);
+        assert!(!tmp.path().join(SELF_UPDATE_MARKER).exists());
+        assert!(orch.list_deployments().is_empty());
+    }
+
+    #[tokio::test]
+    async fn stale_self_is_not_reported_failed_while_paused_or_dry_run() {
+        for (paused, dry) in [(true, false), (false, true)] {
+            let (tmp, calls, orch) = self_sync_fixture(Some("shepherd:1.0")).await;
+            orch.flags.store(Arc::new(features::RuntimeFlags {
+                deployments_paused: paused,
+                dry_run: dry,
+            }));
+
+            orch.initial_sync().await.unwrap();
+
+            assert_eq!(updater_launches(&calls), 0);
+            assert!(!tmp.path().join(SELF_UPDATE_MARKER).exists());
+            assert!(
+                orch.list_deployments().is_empty(),
+                "nothing was attempted, so nothing failed (paused={paused}, dry={dry})"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn self_recovery_obeys_the_tag_policy() {
+        let (tmp, calls, orch) = self_sync_fixture(Some("shepherd:1.0")).await;
+        std::fs::write(
+            tmp.path().join("docker-compose.yaml"),
+            "services:\n  shepherd:\n    image: shepherd:latest\n",
+        )
+        .unwrap();
+
+        orch.initial_sync().await.unwrap();
+
+        assert_eq!(updater_launches(&calls), 0);
+        assert!(!tmp.path().join(SELF_UPDATE_MARKER).exists());
     }
 
     #[tokio::test]
