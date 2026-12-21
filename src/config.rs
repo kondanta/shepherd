@@ -33,6 +33,10 @@ pub struct Config {
     /// When true (default), shepherd pulls and applies all services on startup
     /// using idempotent `docker compose up -d --no-deps`. Set `INITIAL_SYNC=false`
     /// to opt out. Covers the gap between a shepherd restart and the next push.
+    /// The service named by `shepherd_service_name` is skipped: shepherd cannot
+    /// safely recreate itself from inside its own container. A self-update whose
+    /// updater failed after the file was written is not retried; apply it from
+    /// the host with `docker compose up -d <service>`.
     pub initial_sync: bool,
 
     /// The compose service name shepherd runs as. When set, shepherd sorts

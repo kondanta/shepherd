@@ -45,7 +45,7 @@ All configuration is via environment variables. A `.env` file is loaded if prese
 | `REPO_PATH_PREFIX` | no | — | Only handle files under this repo path; strips the prefix when writing locally |
 | `SERVICE_FILTER` | no | — | Comma-separated names of services this instance may deploy — these are the keys under `services:` in the compose file, not folder names; unset means all |
 | `ALLOW_LATEST_IMAGES` | no | `false` | Allow services tagged `latest` to be deployed |
-| `INITIAL_SYNC` | no | `true` | On startup, pull and apply all services using idempotent `docker compose up -d --no-deps`. Catches any drift that accumulated while Shepherd was down. Set to `false` to disable. |
+| `INITIAL_SYNC` | no | `true` | On startup, pull and apply all services using idempotent `docker compose up -d --no-deps`. Catches any drift that accumulated while Shepherd was down. Skips the service named by `SHEPHERD_SERVICE_NAME` (see [Self-updating](#self-updating)). Set to `false` to disable. |
 | `SHEPHERD_SERVICE_NAME` | no | — | The compose service name Shepherd itself runs as. When set, Shepherd deploys itself last in any batch and uses a short-lived `shepherd-updater` container to perform its own update — this avoids a race where Shepherd would be killed before it could start its own replacement. Must match the service key under `services:` exactly (e.g. `shepherd`). |
 | `API_TOKEN` | no | — | Bearer token required for `/flags/*` and `/sync` endpoints |
 | `LOG_LEVEL` | no | `info` | One of `trace`, `debug`, `info`, `warn`, `error` |
@@ -78,6 +78,8 @@ services:
 When `SHEPHERD_SERVICE_NAME` is set, Shepherd handles its own container replacement differently. Updating itself through the normal `docker compose up` path would fail: Docker Compose stops the running container before starting the replacement, and since Shepherd is PID 1 in its container, it is killed before the start command can run — leaving the new container stuck in `Created` state.
 
 Instead, Shepherd spawns a separate `shepherd-updater` container (using its own image, which includes the Docker CLI) to run `docker compose up --force-recreate` from outside its own container namespace. The updater survives Shepherd's shutdown and completes the transition.
+
+The startup sync and `POST /sync` skip Shepherd itself, because running `docker compose up` from inside its own container would kill it. If an update fails after the new compose file was written, Shepherd is not retried automatically: run `docker compose up -d <service>` on the host. A manual `POST /deploy` of Shepherd launches the updater and does not record a deployment result, so check the running image afterwards.
 
 The `shepherd-updater` container name is reserved — do not use it for any other service.
 
