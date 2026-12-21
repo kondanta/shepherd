@@ -509,6 +509,19 @@ impl<D: DockerExecutor, G: ForgeProvider> DeploymentOrchestrator<D, G> {
         let timestamp = now_secs();
         let start = Instant::now();
         match self.update_service(service, mode).await {
+            // A self-deploy only launches the updater; the outcome is not known
+            // here, so record nothing rather than a misleading Success.
+            Ok(())
+                if self.is_self(&service.name)
+                    && matches!(mode, DeployMode::ForceRecreate)
+                    && !self.flags.load().dry_run =>
+            {
+                tracing::info!(
+                    service = %service.name,
+                    "Self-update launched. Verify the running image"
+                );
+                Ok(())
+            }
             Ok(()) => {
                 let elapsed = duration_secs(start.elapsed());
                 crate::metrics::deployment_recorded(&service.name, true, elapsed);
@@ -1338,5 +1351,37 @@ mod tests {
             matches!(&recorded[0], DockerCall::PullImage(img) if img == "nginx:1.25")
         );
         assert!(matches!(&recorded[1], DockerCall::RestartService { .. }));
+    }
+
+    #[tokio::test]
+    async fn deploy_service_self_launches_updater_and_records_nothing() {
+        let executor = CapturingDockerExecutor::new();
+        let calls = executor.calls.clone();
+        let config = Arc::new(crate::config::Config {
+            shepherd_service_name: Some("shepherd".to_string()),
+            ..crate::config::Config::for_test(None)
+        });
+        let orch = DeploymentOrchestrator::with_executor(
+            config,
+            Arc::new(FakeGitHubClient::default()),
+            features::new_flags(),
+            executor,
+        )
+        .await
+        .unwrap();
+        let svc = make_service("shepherd", "shepherd:2.0", "image: shepherd:2.0");
+
+        orch.deploy_service(svc, None).await.unwrap();
+
+        assert!(orch.list_deployments().is_empty(), "launch is not a result");
+        let recorded = calls.lock().unwrap();
+        assert!(
+            recorded
+                .iter()
+                .any(|c| matches!(c, DockerCall::SpawnSelfUpdater { .. }))
+        );
+        assert!(
+            !recorded.iter().any(|c| matches!(c, DockerCall::RestartService { .. }))
+        );
     }
 }
