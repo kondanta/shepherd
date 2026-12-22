@@ -39,6 +39,14 @@ pub trait DockerExecutor: Clone + Send + Sync + 'static {
     ) -> impl Future<Output = Result<()>> + Send;
 
     fn cleanup_updater_container(&self) -> impl Future<Output = Result<()>> + Send;
+
+    /// Image the running container for this compose service was created with,
+    /// or `None` if no such container exists.
+    fn running_image(
+        &self,
+        compose_file: &Path,
+        service_name: &str,
+    ) -> impl Future<Output = Result<Option<String>>> + Send;
 }
 
 #[derive(Clone)]
@@ -226,6 +234,46 @@ impl DockerClient {
         Ok(())
     }
 
+    async fn query_running_image(
+        &self,
+        compose_file: &Path,
+        service_name: &str,
+    ) -> Result<Option<String>> {
+        // Same-named services in other projects are told apart by config file
+        // below; `docker ps` cannot match one entry of the comma-separated
+        // label. One-off `compose run` containers carry the same labels, so
+        // only `oneoff=False` (real service containers) are considered.
+        let child = TokioCommand::new(&self.docker_bin)
+            .args([
+                "ps",
+                "--format",
+                "{{.Image}}\t{{.Label \"com.docker.compose.project.config_files\"}}",
+            ])
+            .arg("--filter")
+            .arg(format!("label=com.docker.compose.service={service_name}"))
+            .args(["--filter", "label=com.docker.compose.oneoff=False"])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .wrap_err("Failed to spawn docker ps")?;
+
+        let output = timeout(DOCKER_COMMAND_TIMEOUT, child.wait_with_output())
+            .await
+            .map_err(|_| eyre!("docker ps timed out"))?
+            .wrap_err("Failed to execute docker ps")?;
+
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(eyre!("docker ps failed: {stderr}"));
+        }
+
+        Ok(image_for_compose_file(
+            &String::from_utf8_lossy(&output.stdout),
+            compose_file,
+        ))
+    }
+
     async fn remove_updater_container(&self) -> Result<()> {
         let child = TokioCommand::new(&self.docker_bin)
             .args(["rm", "-f", "shepherd-updater"])
@@ -256,6 +304,18 @@ impl DockerClient {
 
         Ok(())
     }
+}
+
+/// Picks the image of the first `docker ps` line (`image<TAB>config_files`)
+/// whose comma-separated `config_files` label includes `compose_file`.
+fn image_for_compose_file(ps_output: &str, compose_file: &Path) -> Option<String> {
+    let wanted = compose_file.to_string_lossy();
+    ps_output.lines().find_map(|line| {
+        let (image, files) = line.split_once('\t')?;
+        let image = image.trim();
+        (!image.is_empty() && files.split(',').any(|f| f.trim() == wanted))
+            .then(|| image.to_owned())
+    })
 }
 
 impl DockerExecutor for DockerClient {
@@ -296,6 +356,14 @@ impl DockerExecutor for DockerClient {
     async fn cleanup_updater_container(&self) -> Result<()> {
         self.remove_updater_container().await
     }
+
+    async fn running_image(
+        &self,
+        compose_file: &Path,
+        service_name: &str,
+    ) -> Result<Option<String>> {
+        self.query_running_image(compose_file, service_name).await
+    }
 }
 
 #[cfg(test)]
@@ -316,6 +384,10 @@ use std::sync::{Arc, Mutex};
 #[derive(Clone, Default)]
 pub struct CapturingDockerExecutor {
     pub calls: Arc<Mutex<Vec<DockerCall>>>,
+    /// What `running_image` reports; `None` means no running container.
+    pub running: Arc<Mutex<Option<String>>>,
+    /// Makes `spawn_self_updater` fail (after recording the call).
+    pub spawn_fails: Arc<Mutex<bool>>,
 }
 
 #[cfg(test)]
@@ -374,7 +446,9 @@ impl DockerExecutor for CapturingDockerExecutor {
         self.calls.lock().unwrap().push(DockerCall::SpawnSelfUpdater {
             service: service_name.to_string(),
         });
-
+        if *self.spawn_fails.lock().unwrap() {
+            return Err(eyre!("spawn failed"));
+        }
         Ok(())
     }
 
@@ -382,12 +456,32 @@ impl DockerExecutor for CapturingDockerExecutor {
         self.calls.lock().unwrap().push(DockerCall::CleanupUpdater);
         Ok(())
     }
+
+    async fn running_image(
+        &self,
+        _compose_file: &Path,
+        _service_name: &str,
+    ) -> Result<Option<String>> {
+        Ok(self.running.lock().unwrap().clone())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::process::Command;
+
+    #[test]
+    fn image_for_compose_file_matches_one_entry_of_the_label() {
+        let ps = "other:1\t/srv/other/compose.yaml\n\
+                  shepherd:2\t/srv/a/compose.yaml,/srv/a/extra.yaml\n";
+        let pick = |f| image_for_compose_file(ps, Path::new(f));
+        assert_eq!(pick("/srv/a/compose.yaml").as_deref(), Some("shepherd:2"));
+        assert_eq!(pick("/srv/a/extra.yaml").as_deref(), Some("shepherd:2"));
+        assert_eq!(pick("/srv/other/compose.yaml").as_deref(), Some("other:1"));
+        assert_eq!(pick("/srv/a/compose"), None);
+        assert_eq!(image_for_compose_file("", Path::new("/x")), None);
+    }
 
     #[tokio::test]
     #[ignore] // Requires docker to pull the image, which may not be available in all test environments

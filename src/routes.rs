@@ -416,7 +416,7 @@ pub async fn trigger_sync<D: DockerExecutor, G: ForgeProvider>(
     }
     let orchestrator = Arc::clone(&state.orchestrator);
     tokio::spawn(async move {
-        if let Err(e) = orchestrator.initial_sync().await {
+        if let Err(e) = orchestrator.manual_sync().await {
             tracing::error!("Sync failed: {e:?}");
         }
     });

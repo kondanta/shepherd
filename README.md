@@ -79,7 +79,7 @@ When `SHEPHERD_SERVICE_NAME` is set, Shepherd handles its own container replacem
 
 Instead, Shepherd spawns a separate `shepherd-updater` container (using its own image, which includes the Docker CLI) to run `docker compose up --force-recreate` from outside its own container namespace. The updater survives Shepherd's shutdown and completes the transition.
 
-The startup sync and `POST /sync` skip Shepherd itself, because running `docker compose up` from inside its own container would kill it. If an update fails after the new compose file was written, Shepherd is not retried automatically: run `docker compose up -d <service>` on the host. A manual `POST /deploy` of Shepherd launches the updater and does not record a deployment result, so check the running image afterwards.
+Neither the startup sync nor `POST /sync` runs `docker compose up` on Shepherd itself, because that would kill it from inside its own container. If an update fails after the new compose file was written, Shepherd retries it once at the next startup (never on `POST /sync`), and only after the other services have been synced: it compares its running image with the compose file and, on a mismatch, starts the updater and notes the attempt in `ROOT_DIR/.shepherd-self-update`. If that image is still pending on the following startup, Shepherd stops retrying, logs an error and records a failed deployment (`/deployments`, `shepherd_deployments_total`); run `docker compose up -d <service>` on the host. Nothing is retried while deployments are paused or in dry-run. A manual `POST /deploy` of Shepherd launches the updater and does not record a deployment result, so check the running image afterwards.
 
 The `shepherd-updater` container name is reserved — do not use it for any other service.
 
