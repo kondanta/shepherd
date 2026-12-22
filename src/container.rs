@@ -219,6 +219,9 @@ impl<D: DockerExecutor, G: ForgeProvider> DeploymentOrchestrator<D, G> {
 
         let services = self.get_managed_services().await?;
         let mut queued = 0u32;
+        // Replacing ourselves ends this process, so it has to be the last thing
+        // the sync does.
+        let mut own_entry = None;
         for service in services {
             if !self.is_service_allowed(&service.name) {
                 tracing::debug!(service = %service.name, "Skipping: not in SERVICE_FILTER");
@@ -242,9 +245,7 @@ impl<D: DockerExecutor, G: ForgeProvider> DeploymentOrchestrator<D, G> {
             if self.is_self(&service.name) {
                 // `up -d` on ourselves kills this process before the replacement starts.
                 tracing::info!(service = %service.name, "Skipping self in sync");
-                if recover_self {
-                    self.reconcile_self(&service).await;
-                }
+                own_entry = Some(service);
                 continue;
             }
             let _permit = tokio::time::timeout(
@@ -260,6 +261,9 @@ impl<D: DockerExecutor, G: ForgeProvider> DeploymentOrchestrator<D, G> {
             {
                 tracing::error!(service = %service.name, "Sync failed: {e:?}");
             }
+        }
+        if recover_self && let Some(service) = own_entry {
+            self.reconcile_self(&service).await;
         }
         tracing::info!(services = queued, "Initial sync complete");
         Ok(())
@@ -491,6 +495,15 @@ impl<D: DockerExecutor, G: ForgeProvider> DeploymentOrchestrator<D, G> {
                 expected = %service.image,
                 "Running image differs from the compose file. Starting the updater"
             );
+            // Persist the attempt first: the updater can replace this process
+            // before a write after the launch would run.
+            if let Err(e) = tokio::fs::write(&marker, service.image.as_bytes()).await
+            {
+                tracing::warn!(
+                    "Could not write {marker:?}, not starting the updater: {e}"
+                );
+                return;
+            }
             let launched = self
                 .docker_client
                 .spawn_self_updater(
@@ -500,15 +513,10 @@ impl<D: DockerExecutor, G: ForgeProvider> DeploymentOrchestrator<D, G> {
                     &service.image,
                 )
                 .await;
-            match launched {
-                Ok(()) => {
-                    if let Err(e) =
-                        tokio::fs::write(&marker, service.image.as_bytes()).await
-                    {
-                        tracing::warn!("Could not write {marker:?}: {e}");
-                    }
-                }
-                Err(e) => tracing::warn!("Failed to spawn self-updater: {e:?}"),
+            if let Err(e) = launched {
+                // Never started, so it must not use up the one attempt.
+                tracing::warn!("Failed to spawn self-updater: {e:?}");
+                let _ = tokio::fs::remove_file(&marker).await;
             }
             return;
         }
@@ -1484,6 +1492,17 @@ mod tests {
         Arc<Mutex<Vec<DockerCall>>>,
         DeploymentOrchestrator<CapturingDockerExecutor, FakeGitHubClient>,
     ) {
+        self_sync_fixture_with(running, false).await
+    }
+
+    async fn self_sync_fixture_with(
+        running: Option<&str>,
+        spawn_fails: bool,
+    ) -> (
+        tempfile::TempDir,
+        Arc<Mutex<Vec<DockerCall>>>,
+        DeploymentOrchestrator<CapturingDockerExecutor, FakeGitHubClient>,
+    ) {
         let tmp = tempfile::TempDir::new().unwrap();
         std::fs::write(
             tmp.path().join("docker-compose.yaml"),
@@ -1492,6 +1511,7 @@ mod tests {
         .unwrap();
         let executor = CapturingDockerExecutor::new();
         *executor.running.lock().unwrap() = running.map(str::to_owned);
+        *executor.spawn_fails.lock().unwrap() = spawn_fails;
         let calls = executor.calls.clone();
         let config = Arc::new(crate::config::Config {
             root_dir: tmp.path().to_string_lossy().into_owned(),
@@ -1601,6 +1621,56 @@ mod tests {
 
         assert_eq!(updater_launches(&calls), 0);
         assert!(!tmp.path().join(SELF_UPDATE_MARKER).exists());
+    }
+
+    #[tokio::test]
+    async fn self_recovery_runs_after_the_other_services() {
+        let (tmp, calls, orch) = self_sync_fixture(Some("shepherd:1.0")).await;
+        // Shepherd is listed first on purpose.
+        std::fs::write(
+            tmp.path().join("docker-compose.yaml"),
+            "services:\n  shepherd:\n    image: shepherd:2.0\n  app:\n    image: myapp:1.0\n",
+        )
+        .unwrap();
+
+        orch.initial_sync().await.unwrap();
+
+        let order: Vec<&str> = calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|c| match c {
+                DockerCall::ComposeUp { service, .. }
+                | DockerCall::SpawnSelfUpdater { service } => {
+                    Some(if service == "app" { "app" } else { "self" })
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(order, ["app", "self"]);
+    }
+
+    #[tokio::test]
+    async fn self_updater_is_not_started_if_the_marker_cannot_be_saved() {
+        let (tmp, calls, orch) = self_sync_fixture(Some("shepherd:1.0")).await;
+        // A directory at the marker path makes the write fail.
+        std::fs::create_dir(tmp.path().join(SELF_UPDATE_MARKER)).unwrap();
+
+        orch.initial_sync().await.unwrap();
+
+        assert_eq!(updater_launches(&calls), 0);
+    }
+
+    #[tokio::test]
+    async fn failed_updater_launch_does_not_use_up_the_attempt() {
+        let (tmp, calls, orch) =
+            self_sync_fixture_with(Some("shepherd:1.0"), true).await;
+
+        orch.initial_sync().await.unwrap();
+
+        assert_eq!(updater_launches(&calls), 1);
+        assert!(!tmp.path().join(SELF_UPDATE_MARKER).exists());
+        assert!(orch.list_deployments().is_empty());
     }
 
     #[tokio::test]
