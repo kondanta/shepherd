@@ -1,5 +1,24 @@
 # Changelog
 
+## [2026.12.2] - 2026-12-23
+
+### Bug Fixes
+
+- abort the self-update if the compose file no longer names the validated image (#237)([`4719127`](https://github.com/kondanta/shepherd/commit/47191270a3ad9b8b73b6c415229686fc28c41708))
+
+- add update guard for boot (#233)([`46422ad`](https://github.com/kondanta/shepherd/commit/46422adffd723ba9d2d7ef411a143329ba05b0ed))
+
+
+### Features
+
+- retry a self-update that was written but never applied (#234)([`dd8bda5`](https://github.com/kondanta/shepherd/commit/dd8bda5610b4993351c451b60ee656614ecea3e4))
+
+
+### Miscellaneous Chores
+
+- **deps:** update lukemathwalker/cargo-chef:latest-rust-alpine docker digest to efb07d6 (#236)([`5138418`](https://github.com/kondanta/shepherd/commit/5138418fbde73e5c5e83b9abc444e3601c966afa))
+
+
 ## [2026.12.1] - 2026-12-21
 
 ### Bug Fixes
