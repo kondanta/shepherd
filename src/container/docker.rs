@@ -6,6 +6,22 @@ use tokio::{process::Command as TokioCommand, time::timeout};
 // Per-operation ceiling: kills the docker child on expiry via kill_on_drop(true).
 const DOCKER_COMMAND_TIMEOUT: Duration = Duration::from_secs(600);
 
+/// Run by the `shepherd-updater` container as `sh -c SCRIPT shepherd-updater
+/// <compose file> <service> <image>`.
+///
+/// The updater reads the compose file from disk after Shepherd validated
+/// `<image>`, so the file can have changed in between (for example a poll
+/// writing a `latest` tag that the tag policy rejects). Apply the file only if
+/// it still names the validated image; otherwise abort and leave the current
+/// container running.
+const SELF_UPDATER_SCRIPT: &str = r#"
+docker compose -f "$1" config --images | grep -qxF -- "$3" || {
+    echo "shepherd-updater: $3 is no longer in $1, not updating" >&2
+    exit 1
+}
+exec docker compose -f "$1" up -d --force-recreate --no-deps "$2"
+"#;
+
 /// Provides an interface for Docker container lifecycle operations.
 ///
 /// Implementations allow pulling images and managing Docker Compose services,
@@ -190,8 +206,6 @@ impl DockerClient {
         image: &str,
     ) -> Result<()> {
         let compose_path = compose_file.to_string_lossy();
-        let cmd =
-            "exec docker compose -f \"$1\" up -d --force-recreate --no-deps \"$2\"";
         let root_vol = format!("{root_dir}:{root_dir}");
 
         let args = vec![
@@ -205,10 +219,11 @@ impl DockerClient {
             "sh",
             image,
             "-c",
-            cmd,
+            SELF_UPDATER_SCRIPT,
             "shepherd-updater",
             &compose_path,
             service_name,
+            image,
         ];
         let child = TokioCommand::new(&self.docker_bin)
             .args(["run", "--rm", "-d"])
@@ -470,6 +485,58 @@ impl DockerExecutor for CapturingDockerExecutor {
 mod tests {
     use super::*;
     use std::process::Command;
+
+    /// Runs `SELF_UPDATER_SCRIPT` against a fake `docker` whose
+    /// `compose config --images` prints `listed`. Returns (exit ok, ran `up`).
+    fn run_updater_script(listed: &str, expected: &str) -> (bool, bool) {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::TempDir::new().unwrap();
+        let log = tmp.path().join("up.log");
+        let docker = tmp.path().join("docker");
+        std::fs::write(
+            &docker,
+            format!(
+                "#!/bin/sh\n\
+                 case \"$*\" in\n\
+                 *\" config --images\") printf '%s\\n' '{listed}' ;;\n\
+                 *\" up \"*) echo up >> '{}' ;;\n\
+                 esac\n",
+                log.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&docker, std::fs::Permissions::from_mode(0o755))
+            .unwrap();
+
+        let status = Command::new("sh")
+            .args(["-c", SELF_UPDATER_SCRIPT, "shepherd-updater"])
+            .args(["/srv/shepherd/docker-compose.yaml", "shepherd", expected])
+            .env("PATH", format!("{}:/usr/bin:/bin", tmp.path().display()))
+            .output()
+            .unwrap()
+            .status;
+        (status.success(), log.exists())
+    }
+
+    #[test]
+    fn updater_script_applies_the_validated_image() {
+        let (ok, upped) =
+            run_updater_script("shepherd:2.0\nother:1", "shepherd:2.0");
+        assert!(ok && upped);
+    }
+
+    #[test]
+    fn updater_script_aborts_when_the_file_names_another_image() {
+        let (ok, upped) = run_updater_script("shepherd:latest", "shepherd:2.0");
+        assert!(!ok, "must fail so the mismatch is not silent");
+        assert!(!upped, "must not recreate the container");
+    }
+
+    #[test]
+    fn updater_script_does_not_match_an_image_by_prefix() {
+        let (_, upped) = run_updater_script("shepherd:2.0.1", "shepherd:2.0");
+        assert!(!upped);
+    }
 
     #[test]
     fn image_for_compose_file_matches_one_entry_of_the_label() {
