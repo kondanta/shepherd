@@ -12,11 +12,13 @@ const DOCKER_COMMAND_TIMEOUT: Duration = Duration::from_secs(600);
 /// The updater reads the compose file from disk after Shepherd validated
 /// `<image>`, so the file can have changed in between (for example a poll
 /// writing a `latest` tag that the tag policy rejects). Apply the file only if
-/// it still names the validated image; otherwise abort and leave the current
-/// container running.
+/// the service itself still uses the validated image; otherwise abort and leave
+/// the current container running. Asking for `config --images <service>`
+/// (not the whole file) keeps another service with the same image from
+/// satisfying the check, and still resolves a service that has `profiles`.
 const SELF_UPDATER_SCRIPT: &str = r#"
-docker compose -f "$1" config --images | grep -qxF -- "$3" || {
-    echo "shepherd-updater: $3 is no longer in $1, not updating" >&2
+docker compose -f "$1" config --images "$2" | grep -qxF -- "$3" || {
+    echo "shepherd-updater: $2 no longer uses $3 in $1, not updating" >&2
     exit 1
 }
 exec docker compose -f "$1" up -d --force-recreate --no-deps "$2"
@@ -487,7 +489,9 @@ mod tests {
     use std::process::Command;
 
     /// Runs `SELF_UPDATER_SCRIPT` against a fake `docker` whose
-    /// `compose config --images` prints `listed`. Returns (exit ok, ran `up`).
+    /// `compose config --images shepherd` prints `listed`. A whole-file
+    /// `config --images` prints a decoy `shepherd:2.0`, as if another service
+    /// shared the image. Returns (exit ok, ran `up`).
     fn run_updater_script(listed: &str, expected: &str) -> (bool, bool) {
         use std::os::unix::fs::PermissionsExt;
         let tmp = tempfile::TempDir::new().unwrap();
@@ -498,7 +502,8 @@ mod tests {
             format!(
                 "#!/bin/sh\n\
                  case \"$*\" in\n\
-                 *\" config --images\") printf '%s\\n' '{listed}' ;;\n\
+                 *\" config --images shepherd\") printf '%s\\n' '{listed}' ;;\n\
+                 *\" config --images\"*) echo shepherd:2.0 ;;\n\
                  *\" up \"*) echo up >> '{}' ;;\n\
                  esac\n",
                 log.display()
@@ -530,6 +535,14 @@ mod tests {
         let (ok, upped) = run_updater_script("shepherd:latest", "shepherd:2.0");
         assert!(!ok, "must fail so the mismatch is not silent");
         assert!(!upped, "must not recreate the container");
+    }
+
+    #[test]
+    fn updater_script_ignores_another_service_with_the_same_image() {
+        // The whole-file listing would contain shepherd:2.0 (decoy), but the
+        // service itself now uses latest.
+        let (ok, upped) = run_updater_script("shepherd:latest", "shepherd:2.0");
+        assert!(!ok && !upped);
     }
 
     #[test]
