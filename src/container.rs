@@ -200,9 +200,10 @@ impl<D: DockerExecutor, G: ForgeProvider> DeploymentOrchestrator<D, G> {
         self.sync(true).await
     }
 
-    /// Same as [`Self::initial_sync`] but never touches Shepherd itself. A
-    /// manual sync can run while an updater is still replacing us, so it must
-    /// not start another one or judge the attempt a failure.
+    /// Same as [`Self::initial_sync`] but never touches Shepherd itself or the
+    /// updater container. A manual sync can run while an updater is still
+    /// replacing us, so it must not start another one, remove the running one,
+    /// or judge the attempt a failure.
     pub async fn manual_sync(&self) -> Result<()> {
         self.sync(false).await
     }
@@ -211,7 +212,11 @@ impl<D: DockerExecutor, G: ForgeProvider> DeploymentOrchestrator<D, G> {
     async fn sync(&self, recover_self: bool) -> Result<()> {
         tracing::info!("Starting initial sync");
 
-        if !self.flags.load().dry_run
+        // Only at startup: the updater we find then is a leftover. During a
+        // manual sync it may still be replacing us, and removing it would
+        // abort that update.
+        if recover_self
+            && !self.flags.load().dry_run
             && let Err(e) = self.docker_client.cleanup_updater_container().await
         {
             tracing::warn!("Failed to remove shepherd-updater container: {e:?}");
@@ -1132,6 +1137,21 @@ mod tests {
         assert!(
             matches!(recorded_calls.first(), Some(DockerCall::CleanupUpdater)),
             "CleanupUpdater must be the first docker call in the initial_sync"
+        );
+    }
+
+    #[tokio::test]
+    async fn manual_sync_leaves_the_updater_container_alone() {
+        let orchestrator = fake_orchestrator().await;
+        orchestrator.manual_sync().await.unwrap();
+
+        assert!(
+            !orchestrator
+                .docker_client
+                .calls()
+                .iter()
+                .any(|c| matches!(c, DockerCall::CleanupUpdater)),
+            "a running updater must survive POST /sync"
         );
     }
 
