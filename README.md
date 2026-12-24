@@ -104,7 +104,7 @@ See `docker-compose.example.yml` for a complete example.
 {"service": "myapp"}
 ```
 
-`POST /sync` — trigger an immediate reconciliation of all services on disk, identical to the startup sync. Returns 202. Returns 503 if deployments are paused.
+`POST /sync` — trigger an immediate reconciliation of all services on disk, the same as the startup sync, except that it never touches Shepherd itself or the updater container. Returns 202. Returns 503 if deployments are paused.
 
 **Health**
 
