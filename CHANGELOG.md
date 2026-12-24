@@ -1,5 +1,12 @@
 # Changelog
 
+## [2026.12.3] - 2026-12-24
+
+### Bug Fixes
+
+- do not remove the updater container on POST /sync (#238)([`2326c9d`](https://github.com/kondanta/shepherd/commit/2326c9d457a7256b98dc6ebcdae151cc26bfc152))
+
+
 ## [2026.12.2] - 2026-12-23
 
 ### Bug Fixes
