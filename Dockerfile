@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 
-FROM lukemathwalker/cargo-chef:latest-rust-alpine@sha256:efb07d69acd25ca09e810564f4c402d4383683337e95685c49ae118626995d8e AS chef
+FROM lukemathwalker/cargo-chef:latest-rust-alpine@sha256:87d3dc6d487cc380fd0ea652fada0a1d9debd5805f300143a2e1baf855b6caa8 AS chef
 RUN apk add --no-cache musl-dev
 WORKDIR /app
 
