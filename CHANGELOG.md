@@ -1,5 +1,25 @@
 # Changelog
 
+## [2026.12.3] - 2026-12-31
+
+### Bug Fixes
+
+- do not remove the updater container on POST /sync (#238)([`2326c9d`](https://github.com/kondanta/shepherd/commit/2326c9d457a7256b98dc6ebcdae151cc26bfc152))
+
+
+### Miscellaneous Chores
+
+- **deps:** update rust crate serde_json to v1.0.158 (#243)([`79ed5ca`](https://github.com/kondanta/shepherd/commit/79ed5cad0d49966fba62fbac89410e09b0bca53d))
+
+- **deps:** update rust crate reqwest to v0.13.6 (#242)([`48efd81`](https://github.com/kondanta/shepherd/commit/48efd8196ca681960a600a156737083472dfd9bd))
+
+- **deps:** update lukemathwalker/cargo-chef:latest-rust-alpine docker digest to 87d3dc6 (#241)([`bd2db14`](https://github.com/kondanta/shepherd/commit/bd2db14e267505896dd55bccc924b63332fab161))
+
+- **deps:** lock file maintenance (#240)([`77628d1`](https://github.com/kondanta/shepherd/commit/77628d1b29a66774376b0e89911343db6f688d97))
+
+- **deps:** update rust crate tokio to v1.55.1 (#231)([`99740e4`](https://github.com/kondanta/shepherd/commit/99740e47a39cdfd3eec37cf9e4911a88f008a84f))
+
+
 ## [2026.12.2] - 2026-12-23
 
 ### Bug Fixes
